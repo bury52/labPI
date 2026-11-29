@@ -1,0 +1,21 @@
+{% extends "hobby/base.html" %}
+
+{% block title %}{{ launch.rocket_name }}{% endblock %}
+
+{% block content %}
+<h2>{{ launch.rocket_name }}</h2>
+<p><strong>Data startu:</strong> {{ launch.launch_date }}</p>
+<p><strong>Miejsce:</strong> {{ launch.location }}</p>
+<p><strong>Opis:</strong> {{ launch.description }}</p>
+
+<p>
+    <strong>Status misji:</strong> 
+    {% if launch.is_successful %}
+        Sukces
+    {% else %}
+        Porażka
+    {% endif %}
+</p>
+
+<p><a href="{% url 'gallery' %}">← Wróć do galerii</a></p>
+{% endblock %}

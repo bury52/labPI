@@ -1,14 +1,24 @@
 {% extends "hobby/base.html" %}
 
-{% block title %}Galeria{% endblock %}
+{% block title %}Galeria startów{% endblock %}
 
 {% block content %}
-<section>
-    <h2>Galeria</h2>
-    <ul class="gallery">
-        {% for item in items %}
-            <li>{{ item }}</li>
-        {% endfor %}
-    </ul>
-</section>
+<h2>Starty rakiet</h2>
+<ul class="gallery">
+    {% for launch in launches %}
+        <li>
+            <h3><a href="{% url 'launch_detail' launch.pk %}">{{ launch.rocket_name }}</a></h3>
+            <p>Miejsce: {{ launch.location }}</p>
+            <p>Data: {{ launch.launch_date }}</p>
+
+            {% if launch.is_successful %}
+                <p><span style="color: green;">Status: Udany</span></p>
+            {% else %}
+                <p><span style="color: red;">Status: Nieudany</span></p>
+            {% endif %}
+        </li>
+    {% empty %}
+        <p>Brak startów w bazie danych.</p>
+    {% endfor %}
+</ul>
 {% endblock %}

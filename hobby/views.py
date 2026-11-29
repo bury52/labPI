@@ -1,7 +1,8 @@
 
 # Create your views here.
 
-from django.shortcuts import render
+from django.shortcuts import render, get_object_or_404
+from .models import RocketLaunch
 
 
 def home(request):
@@ -25,12 +26,15 @@ def about(request):
 
 
 def gallery(request):
+    launches = RocketLaunch.objects.all().order_by('-launch_date')
     context = {
-        "items": [
-            "Start Falcona 9 z misją Starlink",
-            "Nocny start rakiety Ariane 6",
-            "Start Sojuza z załogą na pokładzie",
-            "Historyczny start Saturna V (archiwum)",
-        ],
+        "launches": launches
     }
     return render(request, "hobby/gallery.html", context)
+
+def launch_detail(request, pk):
+    launch = get_object_or_404(RocketLaunch, pk=pk)
+    context = {
+        "launch": launch
+    }
+    return render(request, "hobby/detail.html", context)
