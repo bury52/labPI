@@ -4,9 +4,23 @@
 
 {% block content %}
 <h2>Starty rakiet</h2>
-<ul class="gallery">
+
+<div class="controls" style="margin-bottom: 20px;">
+    <label for="status-filter">Filtruj status: </label>
+    <select id="status-filter">
+        <option value="all">Wszystkie</option>
+        <option value="true">Tylko udane</option>
+        <option value="false">Tylko nieudane</option>
+    </select>
+
+    <button id="check-new-btn" type="button">Sprawdź nowe rekordy</button>
+</div>
+
+<p id="status-message" style="font-weight: bold;"></p>
+
+<ul class="gallery" id="launches-list">
     {% for launch in launches %}
-        <li>
+        <li data-id="{{ launch.id }}">
             <h3><a href="{% url 'launch_detail' launch.pk %}">{{ launch.rocket_name }}</a></h3>
             <p>Miejsce: {{ launch.location }}</p>
             <p>Data: {{ launch.launch_date }}</p>
@@ -18,7 +32,116 @@
             {% endif %}
         </li>
     {% empty %}
-        <p>Brak startów w bazie danych.</p>
+        <li id="empty-placeholder">Brak startów w bazie danych.</li>
     {% endfor %}
 </ul>
+
+<template id="launch-item-template">
+    <li>
+        <h3><a class="js-link" href=""></a></h3>
+        <p class="js-location"></p>
+        <p class="js-date"></p>
+        <p><span class="js-status"></span></p>
+    </li>
+</template>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const checkBtn = document.getElementById("check-new-btn");
+    const statusFilter = document.getElementById("status-filter");
+    const statusMsg = document.getElementById("status-message");
+    const launchesList = document.getElementById("launches-list");
+    const template = document.getElementById("launch-item-template");
+
+    function createLaunchElement(item) {
+        const clone = template.content.cloneNode(true);
+        const li = clone.querySelector("li");
+        li.dataset.id = item.id;
+
+        const link = clone.querySelector(".js-link");
+        link.href = item.detail_url;
+        link.textContent = item.rocket_name;
+
+        clone.querySelector(".js-location").textContent = `Miejsce: ${item.location}`;
+        clone.querySelector(".js-date").textContent = `Data: ${item.launch_date}`;
+
+        const statusSpan = clone.querySelector(".js-status");
+        if (item.is_successful) {
+            statusSpan.style.color = "green";
+            statusSpan.textContent = "Status: Udany";
+        } else {
+            statusSpan.style.color = "red";
+            statusSpan.textContent = "Status: Nieudany";
+        }
+
+        return clone;
+    }
+
+    async function fetchLaunches(replaceAll = false) {
+        statusMsg.style.color = "black";
+        statusMsg.textContent = "Ładowanie danych z serwera...";
+        checkBtn.disabled = true;
+
+        const filterValue = statusFilter.value;
+        let apiUrl = "{% url 'launches_api' %}";
+        if (filterValue !== "all") {
+            apiUrl += `?successful=${encodeURIComponent(filterValue)}`;
+        }
+
+        try {
+            const response = await fetch(apiUrl);
+            if (!response.ok) {
+                throw new Error(`Błąd HTTP: ${response.status}`);
+            }
+
+            const data = await response.json();
+            const items = data.items || [];
+
+            if (replaceAll) {
+                launchesList.innerHTML = "";
+                if (items.length === 0) {
+                    const emptyLi = document.createElement("li");
+                    emptyLi.textContent = "Brak startów spełniających kryteria filtra.";
+                    launchesList.appendChild(emptyLi);
+                    statusMsg.textContent = "Brak wyników dla wybranego filtra.";
+                    return;
+                }
+                items.forEach(item => {
+                    launchesList.appendChild(createLaunchElement(item));
+                });
+                statusMsg.textContent = `Załadowano rekordy (${items.length}).`;
+            } else {
+                const existingIds = new Set(
+                    Array.from(launchesList.querySelectorAll("li[data-id]"))
+                         .map(li => Number(li.dataset.id))
+                );
+
+                const newItems = items.filter(item => !existingIds.has(item.id)).reverse();
+
+                if (newItems.length > 0) {
+                    const placeholder = document.getElementById("empty-placeholder");
+                    if (placeholder) placeholder.remove();
+
+                    newItems.forEach(item => {
+                        launchesList.prepend(createLaunchElement(item));
+                    });
+                    statusMsg.style.color = "green";
+                    statusMsg.textContent = `Dodano nowe rekordy: ${newItems.length}.`;
+                } else {
+                    statusMsg.textContent = "Brak nowych rekordów w bazie danych.";
+                }
+            }
+        } catch (error) {
+            statusMsg.style.color = "red";
+            statusMsg.textContent = "Nie udało się pobrać danych. Sprawdź połączenie z serwerem.";
+            console.error(error);
+        } finally {
+            checkBtn.disabled = false;
+        }
+    }
+
+    checkBtn.addEventListener("click", () => fetchLaunches(false));
+    statusFilter.addEventListener("change", () => fetchLaunches(true));
+});
+</script>
 {% endblock %}

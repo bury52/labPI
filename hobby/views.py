@@ -1,9 +1,7 @@
-
-# Create your views here.
-
+from django.http import JsonResponse
 from django.shortcuts import render, get_object_or_404
 from .models import RocketLaunch
-
+from django.urls import reverse
 
 def home(request):
     context = {
@@ -38,3 +36,26 @@ def launch_detail(request, pk):
         "launch": launch
     }
     return render(request, "hobby/detail.html", context)
+
+
+def launches_api(request):
+    launches = RocketLaunch.objects.all().order_by('-launch_date', '-id')
+
+    successful_param = request.GET.get('successful')
+    if successful_param == 'true':
+        launches = launches.filter(is_successful=True)
+    elif successful_param == 'false':
+        launches = launches.filter(is_successful=False)
+
+    data = []
+    for launch in launches:
+        data.append({
+            "id": launch.id,
+            "rocket_name": launch.rocket_name,
+            "location": launch.location,
+            "launch_date": str(launch.launch_date),
+            "is_successful": launch.is_successful,
+            "detail_url": reverse('launch_detail', args=[launch.pk]),
+        })
+
+    return JsonResponse({"items": data})
