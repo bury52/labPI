@@ -2,6 +2,9 @@ from django.http import JsonResponse
 from django.shortcuts import render, get_object_or_404
 from .models import RocketLaunch
 from django.urls import reverse
+import json
+from django.views.decorators.http import require_POST
+
 
 def home(request):
     context = {
@@ -29,6 +32,7 @@ def gallery(request):
         "launches": launches
     }
     return render(request, "hobby/gallery.html", context)
+
 
 def launch_detail(request, pk):
     launch = get_object_or_404(RocketLaunch, pk=pk)
@@ -59,3 +63,19 @@ def launches_api(request):
         })
 
     return JsonResponse({"items": data})
+
+
+@require_POST
+def add_launch_api(request):
+    try:
+        body = json.loads(request.body)
+        launch = RocketLaunch.objects.create(
+            rocket_name=body.get("rocket_name", "Bez nazwy"),
+            location=body.get("location", "Nieznane"),
+            launch_date=body.get("launch_date", "2026-12-01"),
+            description=body.get("description", ""),
+            is_successful=bool(body.get("is_successful", True)),
+        )
+        return JsonResponse({"status": "ok", "id": launch.id}, status=201)
+    except Exception as e:
+        return JsonResponse({"error": str(e)}, status=400)

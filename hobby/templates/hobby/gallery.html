@@ -3,145 +3,176 @@
 {% block title %}Galeria startów{% endblock %}
 
 {% block content %}
-<h2>Starty rakiet</h2>
+    <h2>Starty rakiet</h2>
 
-<div class="controls" style="margin-bottom: 20px;">
-    <label for="status-filter">Filtruj status: </label>
-    <select id="status-filter">
-        <option value="all">Wszystkie</option>
-        <option value="true">Tylko udane</option>
-        <option value="false">Tylko nieudane</option>
-    </select>
+    <div class="controls" style="margin-bottom: 20px;">
+        <label for="status-filter">Filtruj status: </label>
+        <select id="status-filter">
+            <option value="all">Wszystkie</option>
+            <option value="true">Tylko udane</option>
+            <option value="false">Tylko nieudane</option>
+        </select>
 
-    <button id="check-new-btn" type="button">Sprawdź nowe rekordy</button>
-</div>
+        <button id="check-new-btn" type="button">Sprawdź nowe rekordy</button>
+    </div>
 
-<p id="status-message" style="font-weight: bold;"></p>
+    <form id="add-launch-form" style="margin-bottom: 20px;">
+        {% csrf_token %}
+        <input type="text" id="new-rocket" placeholder="Nazwa rakiety" required>
+        <input type="text" id="new-location" placeholder="Miejsce startu" required>
+        <input type="date" id="new-date" required>
+        <textarea id="new-description" placeholder="Opis startu" rows="2" required></textarea>
+        <button type="submit">Dodaj start</button>
+    </form>
 
-<ul class="gallery" id="launches-list">
-    {% for launch in launches %}
-        <li data-id="{{ launch.id }}">
-            <h3><a href="{% url 'launch_detail' launch.pk %}">{{ launch.rocket_name }}</a></h3>
-            <p>Miejsce: {{ launch.location }}</p>
-            <p>Data: {{ launch.launch_date }}</p>
+    <p id="status-message" style="font-weight: bold;"></p>
 
-            {% if launch.is_successful %}
-                <p><span style="color: green;">Status: Udany</span></p>
-            {% else %}
-                <p><span style="color: red;">Status: Nieudany</span></p>
-            {% endif %}
+    <ul class="gallery" id="launches-list">
+        {% for launch in launches %}
+            <li data-id="{{ launch.id }}">
+                <h3><a href="{% url 'launch_detail' launch.pk %}">{{ launch.rocket_name }}</a></h3>
+                <p>Miejsce: {{ launch.location }}</p>
+                <p>Data: {{ launch.launch_date }}</p>
+
+                {% if launch.is_successful %}
+                    <p><span style="color: green;">Status: Udany</span></p>
+                {% else %}
+                    <p><span style="color: red;">Status: Nieudany</span></p>
+                {% endif %}
+            </li>
+        {% empty %}
+            <li id="empty-placeholder">Brak startów w bazie danych.</li>
+        {% endfor %}
+    </ul>
+
+    <template id="launch-item-template">
+        <li>
+            <h3><a class="js-link" href=""></a></h3>
+            <p class="js-location"></p>
+            <p class="js-date"></p>
+            <p><span class="js-status"></span></p>
         </li>
-    {% empty %}
-        <li id="empty-placeholder">Brak startów w bazie danych.</li>
-    {% endfor %}
-</ul>
+    </template>
 
-<template id="launch-item-template">
-    <li>
-        <h3><a class="js-link" href=""></a></h3>
-        <p class="js-location"></p>
-        <p class="js-date"></p>
-        <p><span class="js-status"></span></p>
-    </li>
-</template>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const checkBtn = document.getElementById("check-new-btn");
+            const statusFilter = document.getElementById("status-filter");
+            const statusMsg = document.getElementById("status-message");
+            const launchesList = document.getElementById("launches-list");
+            const template = document.getElementById("launch-item-template");
 
-<script>
-document.addEventListener("DOMContentLoaded", () => {
-    const checkBtn = document.getElementById("check-new-btn");
-    const statusFilter = document.getElementById("status-filter");
-    const statusMsg = document.getElementById("status-message");
-    const launchesList = document.getElementById("launches-list");
-    const template = document.getElementById("launch-item-template");
+            function createLaunchElement(item) {
+                const clone = template.content.cloneNode(true);
+                const li = clone.querySelector("li");
+                li.dataset.id = item.id;
 
-    function createLaunchElement(item) {
-        const clone = template.content.cloneNode(true);
-        const li = clone.querySelector("li");
-        li.dataset.id = item.id;
+                const link = clone.querySelector(".js-link");
+                link.href = item.detail_url;
+                link.textContent = item.rocket_name;
 
-        const link = clone.querySelector(".js-link");
-        link.href = item.detail_url;
-        link.textContent = item.rocket_name;
+                clone.querySelector(".js-location").textContent = `Miejsce: ${item.location}`;
+                clone.querySelector(".js-date").textContent = `Data: ${item.launch_date}`;
 
-        clone.querySelector(".js-location").textContent = `Miejsce: ${item.location}`;
-        clone.querySelector(".js-date").textContent = `Data: ${item.launch_date}`;
-
-        const statusSpan = clone.querySelector(".js-status");
-        if (item.is_successful) {
-            statusSpan.style.color = "green";
-            statusSpan.textContent = "Status: Udany";
-        } else {
-            statusSpan.style.color = "red";
-            statusSpan.textContent = "Status: Nieudany";
-        }
-
-        return clone;
-    }
-
-    async function fetchLaunches(replaceAll = false) {
-        statusMsg.style.color = "black";
-        statusMsg.textContent = "Ładowanie danych z serwera...";
-        checkBtn.disabled = true;
-
-        const filterValue = statusFilter.value;
-        let apiUrl = "{% url 'launches_api' %}";
-        if (filterValue !== "all") {
-            apiUrl += `?successful=${encodeURIComponent(filterValue)}`;
-        }
-
-        try {
-            const response = await fetch(apiUrl);
-            if (!response.ok) {
-                throw new Error(`Błąd HTTP: ${response.status}`);
-            }
-
-            const data = await response.json();
-            const items = data.items || [];
-
-            if (replaceAll) {
-                launchesList.innerHTML = "";
-                if (items.length === 0) {
-                    const emptyLi = document.createElement("li");
-                    emptyLi.textContent = "Brak startów spełniających kryteria filtra.";
-                    launchesList.appendChild(emptyLi);
-                    statusMsg.textContent = "Brak wyników dla wybranego filtra.";
-                    return;
-                }
-                items.forEach(item => {
-                    launchesList.appendChild(createLaunchElement(item));
-                });
-                statusMsg.textContent = `Załadowano rekordy (${items.length}).`;
-            } else {
-                const existingIds = new Set(
-                    Array.from(launchesList.querySelectorAll("li[data-id]"))
-                         .map(li => Number(li.dataset.id))
-                );
-
-                const newItems = items.filter(item => !existingIds.has(item.id)).reverse();
-
-                if (newItems.length > 0) {
-                    const placeholder = document.getElementById("empty-placeholder");
-                    if (placeholder) placeholder.remove();
-
-                    newItems.forEach(item => {
-                        launchesList.prepend(createLaunchElement(item));
-                    });
-                    statusMsg.style.color = "green";
-                    statusMsg.textContent = `Dodano nowe rekordy: ${newItems.length}.`;
+                const statusSpan = clone.querySelector(".js-status");
+                if (item.is_successful) {
+                    statusSpan.style.color = "green";
+                    statusSpan.textContent = "Status: Udany";
                 } else {
-                    statusMsg.textContent = "Brak nowych rekordów w bazie danych.";
+                    statusSpan.style.color = "red";
+                    statusSpan.textContent = "Status: Nieudany";
+                }
+
+                return clone;
+            }
+
+            async function fetchLaunches(replaceAll = false) {
+                statusMsg.style.color = "black";
+                statusMsg.textContent = "Ładowanie danych z serwera...";
+                checkBtn.disabled = true;
+
+                const filterValue = statusFilter.value;
+                let apiUrl = "{% url 'launches_api' %}";
+                if (filterValue !== "all") {
+                    apiUrl += `?successful=${encodeURIComponent(filterValue)}`;
+                }
+
+                try {
+                    const response = await fetch(apiUrl);
+                    if (!response.ok) {
+                        throw new Error(`Błąd HTTP: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    const items = data.items || [];
+
+                    if (replaceAll) {
+                        launchesList.innerHTML = "";
+                        if (items.length === 0) {
+                            const emptyLi = document.createElement("li");
+                            emptyLi.textContent = "Brak startów spełniających kryteria filtra.";
+                            launchesList.appendChild(emptyLi);
+                            statusMsg.textContent = "Brak wyników dla wybranego filtra.";
+                            return;
+                        }
+                        items.forEach(item => {
+                            launchesList.appendChild(createLaunchElement(item));
+                        });
+                        statusMsg.textContent = `Załadowano rekordy (${items.length}).`;
+                    } else {
+                        const existingIds = new Set(
+                            Array.from(launchesList.querySelectorAll("li[data-id]"))
+                                .map(li => Number(li.dataset.id))
+                        );
+
+                        const newItems = items.filter(item => !existingIds.has(item.id)).reverse();
+
+                        if (newItems.length > 0) {
+                            const placeholder = document.getElementById("empty-placeholder");
+                            if (placeholder) placeholder.remove();
+
+                            newItems.forEach(item => {
+                                launchesList.prepend(createLaunchElement(item));
+                            });
+                            statusMsg.style.color = "green";
+                            statusMsg.textContent = `Dodano nowe rekordy: ${newItems.length}.`;
+                        } else {
+                            statusMsg.textContent = "Brak nowych rekordów w bazie danych.";
+                        }
+                    }
+                } catch (error) {
+                    statusMsg.style.color = "red";
+                    statusMsg.textContent = "Nie udało się pobrać danych. Sprawdź połączenie z serwerem.";
+                    console.error(error);
+                } finally {
+                    checkBtn.disabled = false;
                 }
             }
-        } catch (error) {
-            statusMsg.style.color = "red";
-            statusMsg.textContent = "Nie udało się pobrać danych. Sprawdź połączenie z serwerem.";
-            console.error(error);
-        } finally {
-            checkBtn.disabled = false;
-        }
-    }
 
-    checkBtn.addEventListener("click", () => fetchLaunches(false));
-    statusFilter.addEventListener("change", () => fetchLaunches(true));
-});
-</script>
+            checkBtn.addEventListener("click", () => fetchLaunches(false));
+            statusFilter.addEventListener("change", () => fetchLaunches(true));
+
+            const addForm = document.getElementById("add-launch-form");
+            addForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
+
+                const response = await fetch("{% url 'add_launch_api' %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    },
+                    body: JSON.stringify({
+                        rocket_name: document.getElementById("new-rocket").value,
+                        location: document.getElementById("new-location").value,
+                        launch_date: document.getElementById("new-date").value,
+                        description: document.getElementById("new-description").value
+                    })
+                });
+                console.log("Status POST:", response.status);
+                await fetchLaunches(false)
+            });
+        });
+    </script>
 {% endblock %}
